@@ -55,6 +55,10 @@ final class Bot {
     private static Vec3d lastPos;                // watchdog zacinania (sniegi, polblokow)
     private static int stuckCount, manualTicks;
     private static boolean manualActive;
+    private static LivingEntity hitWatched;      // pilnowanie, czy aura faktycznie bije
+    private static float lastHealth;
+    private static long lastDamageTick;
+    private static boolean forceHit;
     private static BlockPos lastGoal, chestPos;
     private static Map<Item, Integer> baseline;  // ekwipunek zapamietany przy pierwszym /start
     private static final Map<UUID, Long> ignored = new HashMap<>();
@@ -285,9 +289,13 @@ final class Bot {
                 chaseTicks = 0;
                 stuckCount = 0;
                 lastPos = null;
+                assistHit(mc, p, le);
                 return;
             }
-            if (stopped && hd <= 2.3 && dy < 2.5) return;   // zasieg aury 2,5
+            if (stopped && hd <= 2.3 && dy < 2.5) {          // zasieg aury 2,5
+                assistHit(mc, p, le);
+                return;
+            }
             stopped = false;
         }
 
@@ -307,21 +315,21 @@ final class Bot {
         }
 
         // watchdog: jesli prawie sie nie ruszamy przez ~1 s, eskalujemy
-        if (tick % 20 == 0 && !p.isUsingItem()) {
+        if (tick % 10 == 0 && !p.isUsingItem()) {
             Vec3d pos = p.getPos();
-            if (lastPos != null && pos.distanceTo(lastPos) < 0.3) {
+            if (lastPos != null && pos.distanceTo(lastPos) < 0.2) {
                 stuckCount++;
                 boolean closeEnough = hd <= 16.0 && dy <= 3.0;
-                if (stuckCount >= 6) {
+                if (stuckCount >= 10) {
                     giveUpTarget(mc);
                     return;
-                } else if ((stuckCount == 2 || stuckCount == 4) && closeEnough) {
+                } else if ((stuckCount == 3 || stuckCount == 7) && closeEnough) {
                     Ext.cancelPath();
-                    manualTicks = stuckCount == 2 ? 30 : 40;
+                    manualTicks = stuckCount == 3 ? 30 : 40;
                     manualActive = true;
                     lastPos = pos;
                     return;
-                } else if (stuckCount == 3 || stuckCount == 5) {
+                } else if (stuckCount == 5 || stuckCount == 9) {
                     Ext.goNear(target.getBlockPos(), 2);
                     lastGoal = target.getBlockPos();
                     lastGoalTick = tick;
@@ -340,6 +348,24 @@ final class Bot {
             lastGoal = gp;
             lastGoalTick = tick;
         }
+    }
+
+    /**
+     * Pilnuje, czy moby faktycznie dostaja obrazenia. Jesli stoimy przy mobie ponad 1,5 s
+     * i nic go nie rani (aura celuje, ale nie bije), bot zaczyna bic sam.
+     */
+    private static void assistHit(MinecraftClient mc, ClientPlayerEntity p, LivingEntity le) {
+        if (le != hitWatched) {
+            hitWatched = le;
+            lastHealth = le.getHealth();
+            lastDamageTick = tick;
+            forceHit = false;
+        }
+        float h = le.getHealth();
+        if (h < lastHealth - 0.01f || le.hurtTime > 0) lastDamageTick = tick;
+        lastHealth = h;
+        if (!forceHit && tick - lastDamageTick > 30) forceHit = true;
+        if (forceHit && !p.isUsingItem() && mc.currentScreen == null) Fallback.forceHit(mc, p, le);
     }
 
     private static void giveUpTarget(MinecraftClient mc) {

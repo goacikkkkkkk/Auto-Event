@@ -2,11 +2,16 @@ package pl.autoevent;
 
 import com.mojang.logging.LogUtils;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.block.Block;
+import net.minecraft.registry.Registries;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import org.slf4j.Logger;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Most do Baritone i ThunderHacka. Wszystko przez refleksje, wiec mod kompiluje sie bez tych modow
@@ -139,6 +144,7 @@ final class Ext {
         set(aura, "DisableOnDeath", false);       // nie wylaczaj aury po smierci
         set(aura, "TPDisable", false);
         set(aura, "LockTarget", true);
+        set(aura, "RayTrace", "OFF");             // nie blokuj uderzen przez snieg/trawe/inne moby
 
         // cele: ZERO graczy, tylko moby
         set(aura, "Players", false);
@@ -241,17 +247,37 @@ final class Ext {
         }
     }
 
-    /** Baritone nie ma burzyc ani stawiac blokow po drodze. */
+    /**
+     * Baritone nie burzy i nie stawia blokow po drodze - z wyjatkiem sniegu i roslinek,
+     * ktore ma po prostu "zdeptac" i isc dalej (warstwy sniegu, zaspy, trawa).
+     */
     static void safeBaritoneSettings() {
+        Object settings;
         try {
             Class<?> api = Class.forName("baritone.api.BaritoneAPI");
-            Object settings = api.getMethod("getSettings").invoke(null);
-            for (String name : new String[]{"allowBreak", "allowPlace"}) {
+            settings = api.getMethod("getSettings").invoke(null);
+        } catch (Throwable t) {
+            LOG.warn("[Auto-Event] nie udalo sie pobrac ustawien Baritone: {}", t.toString());
+            return;
+        }
+        for (String name : new String[]{"allowBreak", "allowPlace"}) {
+            try {
                 Object s = settings.getClass().getField(name).get(settings);
                 s.getClass().getField("value").set(s, Boolean.FALSE);
+            } catch (Throwable t) {
+                LOG.warn("[Auto-Event] Baritone {}: {}", name, t.toString());
             }
+        }
+        try {
+            List<Block> passable = new ArrayList<>();
+            for (String id : new String[]{"snow", "snow_block", "powder_snow", "short_grass", "tall_grass",
+                    "fern", "large_fern", "dead_bush"}) {
+                passable.add(Registries.BLOCK.get(Identifier.of("minecraft", id)));
+            }
+            Object s = settings.getClass().getField("allowBreakAnyway").get(settings);
+            s.getClass().getField("value").set(s, passable);
         } catch (Throwable t) {
-            LOG.warn("[Auto-Event] nie udalo sie ustawic Baritone: {}", t.toString());
+            LOG.warn("[Auto-Event] Baritone allowBreakAnyway: {}", t.toString());
         }
     }
 }

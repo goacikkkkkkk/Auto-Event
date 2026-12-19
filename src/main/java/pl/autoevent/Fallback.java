@@ -75,6 +75,32 @@ final class Fallback {
         }
     }
 
+    /**
+     * Wymuszone uderzenie - gdy aura celuje, ale z jakiegos powodu nie bije.
+     * Bez warunku critow: celuje w moba i bije, gdy minie cooldown ataku.
+     */
+    static void forceHit(MinecraftClient mc, ClientPlayerEntity p, LivingEntity t) {
+        Box b = t.getBoundingBox();
+        Vec3d eye = p.getEyePos();
+        Vec3d closest = new Vec3d(
+                MathHelper.clamp(eye.x, b.minX, b.maxX),
+                MathHelper.clamp(eye.y, b.minY, b.maxY),
+                MathHelper.clamp(eye.z, b.minZ, b.maxZ));
+        if (eye.distanceTo(closest) > 3.0) return;
+
+        Vec3d aim = t.getPos().add(0, t.getHeight() * 0.6, 0);
+        double dx = aim.x - eye.x, dy = aim.y - eye.y, dz = aim.z - eye.z;
+        double flat = Math.sqrt(dx * dx + dz * dz);
+        p.setYaw((float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0));
+        p.setPitch((float) -Math.toDegrees(Math.atan2(dy, flat)));
+
+        selectWeapon(p);
+        if (p.getAttackCooldownProgress(0.5f) >= 0.95f) {
+            mc.interactionManager.attackEntity(p, t);
+            p.swingHand(Hand.MAIN_HAND);
+        }
+    }
+
     static void releaseJump(MinecraftClient mc) {
         if (jumping) {
             mc.options.jumpKey.setPressed(false);

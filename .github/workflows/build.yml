@@ -1,0 +1,42 @@
+name: Build Auto-Event
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Build
+        run: |
+          chmod +x gradlew
+          ./gradlew build --no-daemon --stacktrace
+
+      - name: Upload jar (Actions -> Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: auto-event-jar
+          path: build/libs/auto-event-*.jar
+
+      - name: Publish release "latest" (Releases -> latest)
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest build/libs/auto-event-*.jar \
+            --title "Auto-Event (latest)" \
+            --notes "Mod Fabric 1.21.4. Wrzuc plik .jar do folderu mods (razem z Fabric API i Baritone)."

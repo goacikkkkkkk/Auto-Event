@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "autoevent",
+  "version": "${version}",
+  "name": "Auto-Event",
+  "description": "Bot: /start idzie do najblizszego moba (Baritone), bije go aura ThunderHacka. /stop, /auto eat on|off, /odkladanie.",
+  "authors": ["goacikkkkkkk"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["pl.autoevent.AutoEventMod"]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "fabric-api": "*",
+    "minecraft": "1.21.4",
+    "java": ">=21"
+  },
+  "suggests": {
+    "baritone": "*",
+    "thunderhack": "*"
+  }
+}

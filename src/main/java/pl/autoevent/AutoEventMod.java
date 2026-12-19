@@ -24,11 +24,25 @@ public class AutoEventMod implements ClientModInitializer {
                 return 1;
             }));
 
-            // /odkladanie
-            dispatcher.register(ClientCommandManager.literal("odkladanie").executes(ctx -> {
-                Bot.cmdDeposit();
-                return 1;
-            }));
+            // /odkladanie        -> odloz teraz
+            // /odkladanie on|off -> czy bot po smierci ma odkladac zdobyte rzeczy do enderchesta
+            dispatcher.register(ClientCommandManager.literal("odkladanie")
+                    .executes(ctx -> {
+                        Bot.cmdDeposit();
+                        return 1;
+                    })
+                    .then(ClientCommandManager.literal("on").executes(ctx -> {
+                        Bot.cmdDepositMode(true);
+                        return 1;
+                    }))
+                    .then(ClientCommandManager.literal("off").executes(ctx -> {
+                        Bot.cmdDepositMode(false);
+                        return 1;
+                    }))
+                    .then(ClientCommandManager.literal("of").executes(ctx -> {
+                        Bot.cmdDepositMode(false);
+                        return 1;
+                    })));
 
             // /auto eat on | off | of
             dispatcher.register(ClientCommandManager.literal("auto")

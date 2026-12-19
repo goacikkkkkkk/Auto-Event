@@ -127,8 +127,8 @@ final class Ext {
         Object aura = module("Aura");
         if (aura == null) return false;
 
-        set(aura, "Range", 2.0f);                 // zasieg 2 kratki
-        set(aura, "ThroughWallsRange", 2.0f);
+        set(aura, "Range", 2.5f);                 // zasieg 2,5 kratki
+        set(aura, "ThroughWallsRange", 2.5f);
         set(aura, "AimRange", 0.5f);
         set(aura, "ClientLook", true);            // rotate client
         set(aura, "SmartCrit", true);             // smart crit
@@ -172,7 +172,9 @@ final class Ext {
 
     static void setThunderAutoEat(boolean on) {
         Object m = module("AutoEat");
-        if (m != null) setEnabled(m, on);
+        if (m == null) return;
+        if (on) set(m, "Hunger", 19);   // je juz przy 9,5 kurczaka (19/20 glodu)
+        setEnabled(m, on);
     }
 
     // ------------------------------------------------------------------ Baritone

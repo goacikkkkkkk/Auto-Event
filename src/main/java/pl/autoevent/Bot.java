@@ -37,6 +37,7 @@ final class Bot {
     // ustawienia
     private static boolean hostileOnly = true;   // /autoevent mobs hostile|all
     private static boolean autoEat = true;       // /auto eat on|off
+    private static boolean autoDeposit = true;   // /odkladanie on|off (odkladanie po smierci)
 
     // stan
     private static boolean running;              // /start aktywny
@@ -51,6 +52,9 @@ final class Bot {
     private static int deadTicks, respawnWait, phaseTicks, chaseTicks, stuck, lastExcess, clicks;
     private static long lastGoalTick;
     private static Entity target;
+    private static Vec3d lastPos;                // watchdog zacinania (sniegi, polblokow)
+    private static int stuckCount, manualTicks;
+    private static boolean manualActive;
     private static BlockPos lastGoal, chestPos;
     private static Map<Item, Integer> baseline;  // ekwipunek zapamietany przy pierwszym /start
     private static final Map<UUID, Long> ignored = new HashMap<>();
@@ -94,7 +98,8 @@ final class Bot {
         noTargetMsg = false;
         msg("START - ide do najblizszego moba (gracze ignorowani). Aura: "
                 + (usingThunderAura ? "ThunderHack" : "wbudowana (brak ThunderHack/Aura)")
-                + ", auto eat: " + (autoEat ? "ON" : "OFF"));
+                + ", auto eat: " + (autoEat ? "ON" : "OFF")
+                + ", odkladanie po smierci: " + (autoDeposit ? "ON" : "OFF"));
     }
 
     static void cmdStop() {
@@ -107,6 +112,7 @@ final class Bot {
         target = null;
         chestPos = null;
         Ext.cancelPath();
+        endManual(mc);
         if (usingThunderAura) Ext.setAura(false);
         Fallback.reset(mc);
         if (mc.player != null && mc.currentScreen instanceof GenericContainerScreen) mc.player.closeHandledScreen();
@@ -130,6 +136,13 @@ final class Bot {
         }
         depositPending = true;
         msg("Odkladanie prezentow do enderchesta...");
+    }
+
+    static void cmdDepositMode(boolean on) {
+        autoDeposit = on;
+        if (!on) depositPending = false;
+        msg("Odkladanie po smierci: " + (on ? "ON - po smierci bot odlozy zdobyte rzeczy do enderchesta"
+                : "OFF - bot nic nie odklada"));
     }
 
     static void cmdAutoEat(boolean on) {
@@ -164,11 +177,13 @@ final class Bot {
                 deadTicks = 0;
                 botWasActive = running || phase != Phase.IDLE || depositPending;
                 if (botWasActive) {
-                    depositPending = true;      // dopiero PO smierci odkladamy prezenty
+                    if (autoDeposit) depositPending = true;   // dopiero PO smierci odkladamy prezenty
                     phase = Phase.IDLE;
                     target = null;
                     Ext.cancelPath();
-                    msg("Bot zginal - po odrodzeniu odlozy prezenty do enderchesta.");
+                    endManual(mc);
+                    msg(autoDeposit ? "Bot zginal - po odrodzeniu odlozy zdobyte rzeczy do enderchesta."
+                            : "Bot zginal - odkladanie jest OFF, po odrodzeniu wraca do polowania.");
                 }
             }
             deadTicks++;
@@ -213,6 +228,7 @@ final class Bot {
         chestPos = null;
         baseline = null;
         ignored.clear();
+        endManual(mc);
         Fallback.reset(mc);
     }
 
@@ -236,11 +252,17 @@ final class Bot {
                 stopped = false;
                 lastGoal = null;
                 chaseTicks = 0;
+                stuckCount = 0;
+                lastPos = null;
+                endManual(mc);
             }
         }
         if (target == null) {
             if (tick % 20 == 0) Ext.cancelPath();
             Fallback.releaseJump(mc);
+            endManual(mc);
+            lastPos = null;
+            stuckCount = 0;
             if (!noTargetMsg) {
                 msg("Brak mobow w poblizu - czekam...");
                 noTargetMsg = true;
@@ -257,30 +279,96 @@ final class Bot {
             if (hd <= 1.6 && dy < 2.5) {         // 1 kratka od moba -> stop i bijemy
                 if (!stopped) {
                     Ext.cancelPath();
+                    endManual(mc);
                     stopped = true;
                 }
                 chaseTicks = 0;
+                stuckCount = 0;
+                lastPos = null;
                 return;
             }
-            if (stopped && hd <= 2.0 && dy < 2.5) return;
+            if (stopped && hd <= 2.3 && dy < 2.5) return;   // zasieg aury 2,5
             stopped = false;
         }
 
         chaseTicks++;
         int limit = target instanceof ItemEntity ? 160 : 600;
         if (chaseTicks > limit) {                // nie mozna dojsc - pomijamy na 30 s
-            ignored.put(target.getUuid(), tick + 600);
-            target = null;
-            Ext.cancelPath();
+            giveUpTarget(mc);
             return;
         }
+
+        // reczne dojscie (gdy Baritone sie zacina, np. na sniegu / polblokach)
+        if (manualTicks > 0) {
+            manualTicks--;
+            manualApproach(mc, p, target);
+            if (manualTicks == 0) endManual(mc);
+            return;
+        }
+
+        // watchdog: jesli prawie sie nie ruszamy przez ~1 s, eskalujemy
+        if (tick % 20 == 0 && !p.isUsingItem()) {
+            Vec3d pos = p.getPos();
+            if (lastPos != null && pos.distanceTo(lastPos) < 0.3) {
+                stuckCount++;
+                boolean closeEnough = hd <= 16.0 && dy <= 3.0;
+                if (stuckCount >= 6) {
+                    giveUpTarget(mc);
+                    return;
+                } else if ((stuckCount == 2 || stuckCount == 4) && closeEnough) {
+                    Ext.cancelPath();
+                    manualTicks = stuckCount == 2 ? 30 : 40;
+                    manualActive = true;
+                    lastPos = pos;
+                    return;
+                } else if (stuckCount == 3 || stuckCount == 5) {
+                    Ext.goNear(target.getBlockPos(), 2);
+                    lastGoal = target.getBlockPos();
+                    lastGoalTick = tick;
+                }
+            } else if (lastPos != null) {
+                stuckCount = 0;
+            }
+            lastPos = pos;
+        }
+
         BlockPos gp = target.getBlockPos();
         boolean moved = lastGoal == null || !gp.equals(lastGoal);
         if (lastGoal == null || (moved && tick - lastGoalTick >= 10) || tick - lastGoalTick >= 60) {
-            Ext.goNear(gp, target instanceof ItemEntity ? 0 : 1);
+            // przedmioty: stajemy obok (snieg/polbloki dawalyby nieosiagalny cel w srodku bloku)
+            Ext.goNear(gp, 1);
             lastGoal = gp;
             lastGoalTick = tick;
         }
+    }
+
+    private static void giveUpTarget(MinecraftClient mc) {
+        if (target != null) ignored.put(target.getUuid(), tick + 600);
+        target = null;
+        stopped = false;
+        lastGoal = null;
+        stuckCount = 0;
+        lastPos = null;
+        endManual(mc);
+        Ext.cancelPath();
+    }
+
+    /** Idz prosto w strone celu, skacz przy kolizji (przejscie przez warstwy sniegu, polbloki). */
+    private static void manualApproach(MinecraftClient mc, ClientPlayerEntity p, Entity t) {
+        double dx = t.getX() - p.getX();
+        double dz = t.getZ() - p.getZ();
+        p.setYaw((float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0));
+        mc.options.forwardKey.setPressed(true);
+        mc.options.jumpKey.setPressed(p.isOnGround() && p.horizontalCollision);
+        manualActive = true;
+    }
+
+    private static void endManual(MinecraftClient mc) {
+        manualTicks = 0;
+        if (!manualActive) return;
+        manualActive = false;
+        mc.options.forwardKey.setPressed(false);
+        mc.options.jumpKey.setPressed(false);
     }
 
     private static double hdist(ClientPlayerEntity p, Entity e) {
@@ -350,6 +438,7 @@ final class Bot {
         lastGoal = null;
         if (usingThunderAura) Ext.setAura(false);
         Fallback.reset(mc);
+        endManual(mc);
         Ext.cancelPath();
         msg("Ide do enderchesta (" + chest.getX() + " " + chest.getY() + " " + chest.getZ() + ").");
     }

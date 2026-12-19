@@ -15,7 +15,7 @@ import net.minecraft.util.math.Vec3d;
 /**
  * Awaryjna aura i auto-jedzenie - uzywane TYLKO gdy ThunderHack nie jest zaladowany
  * albo nie ma modulu Aura / AutoEat (np. ThunderHack nie dziala na 1.21.4).
- * Te same zasady: zasieg 2, rotacja po stronie klienta, smart crit + only crit,
+ * Te same zasady: zasieg 2,5, rotacja po stronie klienta, smart crit + only crit,
  * auto weapon, pauza podczas jedzenia, auto jump podczas bicia.
  */
 final class Fallback {
@@ -43,7 +43,7 @@ final class Fallback {
                 MathHelper.clamp(eye.z, b.minZ, b.maxZ));
         double dist = eye.distanceTo(closest);
 
-        if (dist > 2.0) {
+        if (dist > 2.5) {
             releaseJump(mc);
             return;
         }
@@ -97,7 +97,7 @@ final class Fallback {
 
     /** Zwraca true, gdy aktualnie je (reszta bota powinna poczekac). */
     static boolean eat(MinecraftClient mc, ClientPlayerEntity p, boolean enabled) {
-        boolean hungry = enabled && p.getHungerManager().getFoodLevel() <= 14;
+        boolean hungry = enabled && p.getHungerManager().getFoodLevel() <= 19;
         int slot = hungry ? findFood(p) : -1;
         if (slot >= 0) {
             if (!eating) {

@@ -144,7 +144,7 @@ final class Ext {
         set(aura, "DisableOnDeath", false);       // nie wylaczaj aury po smierci
         set(aura, "TPDisable", false);
         set(aura, "LockTarget", true);
-        set(aura, "RayTrace", "OFF");             // nie blokuj uderzen przez snieg/trawe/inne moby
+        if (!set(aura, "RayTrace", "OFF")) set(aura, "RayTrace", "None");
 
         // cele: ZERO graczy, tylko moby
         set(aura, "Players", false);
@@ -152,7 +152,7 @@ final class Ext {
         set(aura, "Hostiles", true);
         set(aura, "OnlyAngryHostiles", false);
         set(aura, "Slimes", true);
-        set(aura, "Animals", !hostileOnly);
+        set(aura, "Animals", true);
         set(aura, "Villagers", false);
         set(aura, "Projectiles", false);
         set(aura, "IgnoreNamed", false);
@@ -278,6 +278,13 @@ final class Ext {
             s.getClass().getField("value").set(s, passable);
         } catch (Throwable t) {
             LOG.warn("[Auto-Event] Baritone allowBreakAnyway: {}", t.toString());
+        }
+        for (String name : new String[]{"allowSprint", "allowParkour"}) {
+            try {
+                Object s = settings.getClass().getField(name).get(settings);
+                s.getClass().getField("value").set(s, Boolean.TRUE);
+            } catch (Throwable ignored) {
+            }
         }
     }
 }

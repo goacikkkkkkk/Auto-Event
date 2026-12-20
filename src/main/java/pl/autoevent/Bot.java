@@ -35,7 +35,7 @@ final class Bot {
     enum Phase { IDLE, HUNT, TO_CHEST, OPEN, TRANSFER }
 
     // ustawienia
-    private static boolean hostileOnly = true;   // /autoevent mobs hostile|all
+    private static boolean hostileOnly = false;  // /autoevent mobs hostile|all (domyslnie potwory + zwierzeta)
     private static boolean autoEat = true;       // /auto eat on|off
     private static boolean autoDeposit = true;   // /odkladanie on|off (odkladanie po smierci)
 
@@ -292,7 +292,8 @@ final class Bot {
                 assistHit(mc, p, le);
                 return;
             }
-            if (stopped && hd <= 2.3 && dy < 2.5) {          // zasieg aury 2,5
+            if (stopped && hd <= 2.8 && dy < 2.5) {          // zasieg aury / fallback
+                if (!usingThunderAura) Fallback.combat(mc, p, le);
                 assistHit(mc, p, le);
                 return;
             }
@@ -320,16 +321,16 @@ final class Bot {
             if (lastPos != null && pos.distanceTo(lastPos) < 0.2) {
                 stuckCount++;
                 boolean closeEnough = hd <= 16.0 && dy <= 3.0;
-                if (stuckCount >= 10) {
+                if (stuckCount >= 6) {
                     giveUpTarget(mc);
                     return;
-                } else if ((stuckCount == 3 || stuckCount == 7) && closeEnough) {
+                } else if ((stuckCount == 2 || stuckCount == 4) && closeEnough) {
                     Ext.cancelPath();
-                    manualTicks = stuckCount == 3 ? 30 : 40;
+                    manualTicks = stuckCount == 2 ? 25 : 35;
                     manualActive = true;
                     lastPos = pos;
                     return;
-                } else if (stuckCount == 5 || stuckCount == 9) {
+                } else if (stuckCount == 3 || stuckCount == 5) {
                     Ext.goNear(target.getBlockPos(), 2);
                     lastGoal = target.getBlockPos();
                     lastGoalTick = tick;
@@ -365,7 +366,11 @@ final class Bot {
         if (h < lastHealth - 0.01f || le.hurtTime > 0) lastDamageTick = tick;
         lastHealth = h;
         if (!forceHit && tick - lastDamageTick > 30) forceHit = true;
-        if (forceHit && !p.isUsingItem() && mc.currentScreen == null) Fallback.forceHit(mc, p, le);
+        if (!p.isUsingItem() && mc.currentScreen == null) {
+            if (forceHit || !usingThunderAura) {
+                Fallback.forceHit(mc, p, le);
+            }
+        }
     }
 
     private static void giveUpTarget(MinecraftClient mc) {
@@ -385,6 +390,7 @@ final class Bot {
         double dz = t.getZ() - p.getZ();
         p.setYaw((float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0));
         mc.options.forwardKey.setPressed(true);
+        mc.options.sprintKey.setPressed(true);
         mc.options.jumpKey.setPressed(p.isOnGround() && p.horizontalCollision);
         manualActive = true;
     }
@@ -394,6 +400,7 @@ final class Bot {
         if (!manualActive) return;
         manualActive = false;
         mc.options.forwardKey.setPressed(false);
+        mc.options.sprintKey.setPressed(false);
         mc.options.jumpKey.setPressed(false);
     }
 

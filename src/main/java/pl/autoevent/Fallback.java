@@ -86,7 +86,7 @@ final class Fallback {
                 MathHelper.clamp(eye.x, b.minX, b.maxX),
                 MathHelper.clamp(eye.y, b.minY, b.maxY),
                 MathHelper.clamp(eye.z, b.minZ, b.maxZ));
-        if (eye.distanceTo(closest) > 3.0) return;
+        if (eye.distanceTo(closest) > 3.2) return;
 
         Vec3d aim = t.getPos().add(0, t.getHeight() * 0.6, 0);
         double dx = aim.x - eye.x, dy = aim.y - eye.y, dz = aim.z - eye.z;
@@ -95,7 +95,7 @@ final class Fallback {
         p.setPitch((float) -Math.toDegrees(Math.atan2(dy, flat)));
 
         selectWeapon(p);
-        if (p.getAttackCooldownProgress(0.5f) >= 0.95f) {
+        if (p.getAttackCooldownProgress(0.5f) >= 0.90f) {
             mc.interactionManager.attackEntity(p, t);
             p.swingHand(Hand.MAIN_HAND);
         }
